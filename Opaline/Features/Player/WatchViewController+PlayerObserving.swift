@@ -80,6 +80,9 @@ extension WatchViewController {
 
     func logReadyToPlay(_ item: AVPlayerItem) {
         if applyRecoverySeekIfNeeded(item) {
+            // The rebuilt player needs its lock-screen controls back: the
+            // attach ended the old Now Playing session.
+            beginNowPlayingSession(duration: CMTimeGetSeconds(item.duration))
             return
         }
         // Not an early return: a switched stream still needs its Now Playing
@@ -112,25 +115,54 @@ extension WatchViewController {
         let dur = CMTimeGetSeconds(
             player.currentItem?.duration ?? .zero
         )
-        guard let pos = WatchProgressStore.shared.resumeSeconds(
+        guard let saved = WatchProgressStore.shared.resumeSeconds(
             forVideoId: initialVideo.id, duration: dur
         ) else {
             return
         }
+        // A segment submitted since the last watch can cover the saved
+        // position: land after it rather than in it.
+        let pos = sponsorBlock.resumeTarget(for: saved)
+        sponsorBlock.rearm()
         // The source may already have built the stream at this position
         // (SABR opens at the playhead) — seeking to where playback already
         // stands is a no-op, so this stays unconditional.
-        player.seek(
-            to: CMTime(
-                seconds: pos,
-                preferredTimescale: 1_000
-            ),
-            toleranceBefore: .zero,
-            toleranceAfter: .zero
-        )
+        seekCoveringStart(player, to: pos)
         AppLog.player(
             "resumed at \(Int(pos))s of \(Int(dur))s"
+                + (pos == saved ? "" : " (saved \(Int(saved))s is in a skipped segment)")
         )
+    }
+
+    /// Until the seek lands the item shows its opening frame and clock; keep
+    /// both covered so the video appears straight at the resume point.
+    private func seekCoveringStart(_ player: AVPlayer, to pos: Double) {
+        // Not while the app is inactive or in PiP: a hidden layer can keep
+        // PiP from starting, and nothing on screen needs covering then.
+        let onScreen = UIApplication.shared.applicationState == .active
+            && videoPlayerView?.isPiPActive == false
+        let cover = onScreen && abs(CMTimeGetSeconds(player.currentTime()) - pos) > 1
+        let item = player.currentItem
+        if cover {
+            videoPlayerView?.beginResumeSeek(to: pos)
+        }
+        player.seek(
+            to: CMTime(seconds: pos, preferredTimescale: 1_000),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        ) { [weak self] _ in
+            guard cover else {
+                return
+            }
+            DispatchQueue.main.async {
+                // A late completion from a replaced item must not lift the
+                // cover of the one after it.
+                guard let view = self?.videoPlayerView, view.player?.currentItem === item else {
+                    return
+                }
+                view.endResumeSeek()
+            }
+        }
     }
 
     func logPlaybackFailure(_ item: AVPlayerItem) {
@@ -145,8 +177,13 @@ extension WatchViewController {
                 + " code=\(code)"
         )
         logUnderlyingError(nsError)
+        if recoverIfOwnItemFailed(item) {
+            return
+        }
+        // -1004/-1005 here are the loopback server, gone with a suspension.
+        let loopbackLost = domain == NSURLErrorDomain && [-1_004, -1_005].contains(code)
         if code == -12_660
-            || domain == "CoreMediaErrorDomain" {
+            || domain == "CoreMediaErrorDomain" || loopbackLost {
             hasSeenPlaybackError = true
             if !isRecoveringPlayback {
                 AppLog.player(
@@ -176,6 +213,13 @@ extension WatchViewController {
     func playerItemDidFailToPlayToEnd(
         _ note: Notification
     ) {
+        // AVFoundation may post this off the main thread.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.playerItemDidFailToPlayToEnd(note)
+            }
+            return
+        }
         let errorKey =
             AVPlayerItemFailedToPlayToEndTimeErrorKey
         let error =
@@ -184,6 +228,14 @@ extension WatchViewController {
         AppLog.player(
             "player item failed to end: \(error)"
         )
+        let item = note.object as? AVPlayerItem
+        // A failure of an item already replaced is not this one's.
+        guard item === videoPlayerView?.player?.currentItem else {
+            return
+        }
+        if recoverIfOwnItemFailed(item) {
+            return
+        }
         hasSeenPlaybackError = true
         if !isRecoveringPlayback {
             recoverPlayback()
@@ -194,6 +246,17 @@ extension WatchViewController {
     func playerItemNewErrorLogEntry(
         _ note: Notification
     ) {
+        // Not promised on the main thread either.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.handleErrorLogEntry(note)
+            }
+            return
+        }
+        handleErrorLogEntry(note)
+    }
+
+    private func handleErrorLogEntry(_ note: Notification) {
         guard let item =
             note.object as? AVPlayerItem,
             let events = item.errorLog()?.events,
@@ -214,7 +277,7 @@ extension WatchViewController {
                 + " comment=\(comment),"
                 + " uri=\(uri)"
         )
-        if last.errorStatusCode == 403 {
+        if last.errorStatusCode == 403, item === videoPlayerView?.player?.currentItem {
             hasSeenPlaybackError = true
             if !isRecoveringPlayback {
                 AppLog.player(

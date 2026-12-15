@@ -58,6 +58,8 @@ extension VideoPlayerView {
     /// observer at it. Used to escape the iOS 12 state where a player that
     /// was detached from its layer can never enter PiP again (#28).
     func replacePlayer(_ newPlayer: AVPlayer) {
+        // The fresh player has no seek of its own to lift a cover with.
+        endResumeSeek()
         removePeriodicObserver()
         removePlayerObservers()
         player = newPlayer
@@ -135,6 +137,9 @@ extension VideoPlayerView {
     /// play state is remembered for the background resume.
     @objc
     func appWillResignActive() {
+        // A hidden layer can keep auto-PiP from starting; nothing is on
+        // screen to cover any more anyway.
+        endResumeSeek()
         guard !isPiPActive else {
             return
         }
@@ -152,6 +157,9 @@ extension VideoPlayerView {
     @objc
     func appDidEnterBackground() {
         guard BackgroundPlaybackService.isEnabled else {
+            // Locking the screen holds the main thread before any pause from
+            // here could run — see ScreenLockPause.
+            ScreenLockPause.shared.arm(!isPiPActive)
             return
         }
         DispatchQueue.main.async { [weak self] in
@@ -193,6 +201,7 @@ extension VideoPlayerView {
 
     @objc
     func appDidBecomeActive() {
+        ScreenLockPause.shared.arm(false)
         guard let player else {
             return
         }
@@ -207,6 +216,11 @@ extension VideoPlayerView {
             if player.rate == 0 {
                 player.play()
             }
+        }
+        // Back to a paused video — the lock pause, say: show the controls.
+        // A tick later, once a resume made on activation has landed.
+        DispatchQueue.main.async { [weak self] in
+            self?.showControlsIfPaused()
         }
         // Re-evaluate the PiP setting (it may have changed in Settings).
         setupPiP()

@@ -123,6 +123,7 @@ extension WatchViewController {
         applyEngagementData(from: page)
         applyTheme()
         applyRelatedVideos(from: page)
+        applyChapters()
         updateTransportAvailability()
         startSideEffects(for: page.video.id)
         view.setNeedsLayout()
@@ -428,9 +429,15 @@ extension WatchViewController {
     }
 
     func resetVideoState() {
+        // A recovery belongs to the video it began for.
+        recovery.token?.cancel()
+        recovery = RecoveryState()
+        isRecoveringPlayback = false
+        pendingRecoverySeek = false
         // Loop is a property of the video you turned it on for.
         videoPlayerView?.isLooping = false
         watchPage = nil
+        applyChapters()
         isLoadingRelated = true
         allRelatedVideos = []
         visibleRelatedVideos = []

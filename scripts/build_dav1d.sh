@@ -11,6 +11,7 @@
 set -euo pipefail
 
 DAV1D_REV="${DAV1D_REV:-2a0775ca5ea055450bdfbfe81758a3c9e001f58a}"
+DEPLOYMENT_TARGET="${DEPLOYMENT_TARGET:-12.0}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -26,8 +27,8 @@ ar = ['xcrun', '--sdk', '$1', 'ar']
 strip = ['xcrun', '--sdk', '$1', 'strip']
 
 [built-in options]
-c_args = ['$2=12.0']
-c_link_args = ['$2=12.0']
+c_args = ['$2=$DEPLOYMENT_TARGET']
+c_link_args = ['$2=$DEPLOYMENT_TARGET']
 
 [host_machine]
 system = 'darwin'

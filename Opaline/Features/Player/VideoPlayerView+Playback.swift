@@ -20,9 +20,9 @@ extension VideoPlayerView {
         addPlayerObservers()
         updatePlayPauseIcon()
         setupPiP()
-        if playbackSpeed != 1.0 {
-            newPlayer.rate = playbackSpeed
-        }
+        // The speed is applied by whoever starts playback
+        // (`playImmediately(atRate:)`); setting it here as a rate started a
+        // player meant to stay paused.
     }
 
     /// Rebinds observers after the host replaced the item on the SAME
@@ -34,7 +34,7 @@ extension VideoPlayerView {
         player = newPlayer
         removePlayerObservers()
         addPlayerObservers()
-        duration = 0
+        resetClock()
     }
 
     func detach() {
@@ -43,9 +43,9 @@ extension VideoPlayerView {
         clockResync.isStalled = false
         clockResync.workItem?.cancel()
         clockResync.workItem = nil
-        playerLayer.isHidden = false
+        resetClockAndCover()
         playerLayer.player = nil
-        player = nil
+        (player, duration) = (nil, 0)  // the next item's gaps must not use this length
         hideSkipButton()
         sponsorSegments = []
         seekBar.setSegments([])
@@ -140,7 +140,7 @@ extension VideoPlayerView {
             options: [.new]
         ) { [weak self] observed, _ in
             DispatchQueue.main.async {
-                self?.noteSystemPause(rate: observed.rate)
+                self?.rateChanged(to: observed.rate, of: observed)
                 if observed.rate > 0 { self?.isAtEnd = false }
                 self?.updatePlayPauseIcon()
             }
@@ -235,11 +235,11 @@ extension VideoPlayerView {
             DispatchQueue.main.async {
                 let secs = CMTimeGetSeconds(item.duration)
                 if secs.isFinite, secs > 0 {
-                    self?.duration = secs
+                    self?.applyDuration(secs)
                     self?.durationLabel.text = formatTime(
                         secs
                     )
-                    self?.refreshSponsorSeekBar()
+                    self?.refreshSeekBarMarks()
                 }
             }
         }
@@ -254,10 +254,11 @@ extension VideoPlayerView {
     // MARK: - Progress
 
     func updateProgress(time: CMTime) {
+        let secs = CMTimeGetSeconds(time)
+        defer { if duration > 0 || isItemReady { onTimeUpdate?(secs) } }  // live: no duration
         guard duration > 0 else {
             return
         }
-        let secs = CMTimeGetSeconds(time)
         // The overlay is hidden most of the time, and while it is there is
         // nothing to redraw — but the observer still ticks 10x/sec to drive
         // SponsorBlock, subtitles and watchtime through `onTimeUpdate`, so
@@ -267,7 +268,7 @@ extension VideoPlayerView {
         // and the bar's fill/thumb — the periodic observer must not fight
         // the finger with the actual playback position (issue: label was
         // unreadable mid-scrub).
-        if controlsVisible, !seekBar.isScrubbing {
+        if controlsVisible, !seekBar.isScrubbing, showsItemTime {
             // This string changes once a second; assigning it every tick
             // invalidates the label's intrinsic size and relays out the
             // whole bottom bar.
@@ -275,10 +276,9 @@ extension VideoPlayerView {
             if currentTimeLabel.text != stamp {
                 currentTimeLabel.text = stamp
             }
-            seekBar.setProgress(secs / duration)
+            setSeekBarProgress(seconds: secs)
             updateBuffer(at: time)
         }
-        onTimeUpdate?(secs)
     }
 
     private func updateBuffer(at time: CMTime) {

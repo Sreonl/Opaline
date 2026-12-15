@@ -24,6 +24,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // The player has to know how the phone is held the moment it opens —
         // too late to start asking then.
         HeldOrientation.startTracking()
+        NetworkType.startMonitoring()
         // iOS 13+ runs the scene lifecycle: `SceneDelegate` installs the
         // window once the scene connects. iOS 12 has no scenes.
         if #unavailable(iOS 13.0) {

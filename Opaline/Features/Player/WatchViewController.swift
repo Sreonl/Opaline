@@ -91,6 +91,7 @@ final class WatchViewController: UIViewController {
     var preparedDuration: Double?, itemStartsAt: Double?
     var captionTracks: [SubtitleTrack] = [], activeSubtitleLanguage: String?
     var backgroundEnteredAt: Date?, savedPlayerForBackground: AVPlayer?, heldAutoplay: Video?
+    var backgroundEnteredAt: Date?, savedPlayerForBackground: AVPlayer?, recovery = RecoveryState()
     var isRecoveringPlayback = false, hasSeenPlaybackError = false
     /// Frozen during a recovery seek: a fresh item's zeroed clock must not
     /// overwrite where the user actually was.
@@ -278,6 +279,7 @@ final class WatchViewController: UIViewController {
             || navigationController?.isBeingDismissed == true
         if isDismissing {
             pageLoadToken.cancel()
+            recovery.token?.cancel()
             videoPlayerView?.player?.pause()
         }
     }

@@ -10,6 +10,7 @@ enum PlaybackBufferPolicy {
         forwardBufferDuration: TimeInterval = defaultForwardBufferDuration
     ) {
         item.preferredForwardBufferDuration = forwardBufferDuration
+        UnseenAudioOnly.apply(to: item)
         // The session runs in .moviePlayback, which lets the system spatialize
         // even plain stereo on AirPods. Allow it only where the content really
         // has the channels for it (#119).
@@ -206,6 +207,10 @@ extension PlaybackFacade {
         _ result: Result<PreparedPlayback, Error>,
         cancellation: CancellationToken
     ) {
+        // A chain advance for a recovery since superseded.
+        guard !cancellation.isCancelled else {
+            return
+        }
         PlaybackProgress.report = nil
         switch result {
         case .success(let prepared):

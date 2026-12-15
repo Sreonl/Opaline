@@ -127,6 +127,7 @@ extension WatchViewController {
         applyEngagementData(from: page)
         applyTheme()
         applyRelatedVideos(from: page)
+        applyChapters()
         updateTransportAvailability()
         startSideEffects(for: page.video.id)
         view.setNeedsLayout()
@@ -432,6 +433,11 @@ extension WatchViewController {
     }
 
     func resetVideoState() {
+        // A recovery belongs to the video it began for.
+        recovery.token?.cancel()
+        recovery = RecoveryState()
+        isRecoveringPlayback = false
+        pendingRecoverySeek = false
         // Loop is a property of the video you turned it on for.
         videoPlayerView?.isLooping = false
         // The playhead is too: a recovery before the new video has played
@@ -441,6 +447,8 @@ extension WatchViewController {
         // So the new video's own saved position is sought once ready.
         didSeekToSavedPosition = false
         watchPage = nil
+        hasSeenPlaybackError = false
+        applyChapters()
         isLoadingRelated = true
         allRelatedVideos = []
         visibleRelatedVideos = []

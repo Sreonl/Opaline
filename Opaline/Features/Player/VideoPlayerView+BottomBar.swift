@@ -11,6 +11,7 @@ extension VideoPlayerView {
         setupFullscreenButton()
         addBottomBarSubviews()
         activateBottomBarConstraints()
+        setupChapterButton()
     }
 
     private func setupTimeLabels() {
@@ -35,8 +36,10 @@ extension VideoPlayerView {
             self?.pauseAutoHide()
         }
         seekBar.onScrubEnd = { [weak self] progress in
+            // No length yet (the next item is still loading): nothing to
+            // measure the bar against, so a release would seek to 0.
             guard let self,
-                  let currentPlayer = self.player
+                  let currentPlayer = self.player, self.duration > 0
             else {
                 return
             }
@@ -58,9 +61,9 @@ extension VideoPlayerView {
             guard let self else {
                 return
             }
-            self.currentTimeLabel.text = formatTime(
-                progress * self.duration
-            )
+            let seconds = progress * self.duration
+            self.currentTimeLabel.text = formatTime(seconds)
+            self.updateChapterTitle(at: seconds)
         }
     }
 

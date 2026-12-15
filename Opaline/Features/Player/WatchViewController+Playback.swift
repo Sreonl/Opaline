@@ -47,12 +47,17 @@ extension WatchViewController {
             waitsToMinimizeStalling: minimizeStalling
         )
         let pv = getOrCreatePlayerView()
+        pv.onPiPSuspendedChange = { [weak self] in self?.pipSuspensionChanged($0) }
         configureSponsorBlock(on: pv)
+        applyChapters()
         playerContainer.bringSubviewToFront(pv)
         pv.attach(player: player)
         // Start as soon as the first frames are decodable instead of
-        // waiting for the stall-minimizing buffer to fill.
-        player.playImmediately(atRate: pv.playbackSpeed)
+        // waiting for the stall-minimizing buffer to fill — unless this is
+        // a recovery meant to leave the video paused.
+        if !isPausedRecovery {
+            player.playImmediately(atRate: pv.playbackSpeed)
+        }
     }
 
     private func attachToExistingPlayer(
@@ -67,7 +72,9 @@ extension WatchViewController {
         player.replaceCurrentItem(with: item)
         // The duration KVO binds player.currentItem — rebind after the swap.
         videoPlayerView?.rebind(player: player)
-        player.play()
+        if !isPausedRecovery {
+            player.play()
+        }
     }
 
     /// Moves the playing item onto a brand-new `AVPlayer`. The old one is
@@ -81,7 +88,9 @@ extension WatchViewController {
             return
         }
         let wasPlaying = old.rate > 0
-        let position = old.currentTime()
+        // Mid resume seek the old player still stands at its placeholder
+        // start; `rebuildPlayhead` carries over where it was going instead.
+        let position = rebuildPlayhead ?? old.currentTime()
         old.pause()
         stopObservingPlayerItem(item)
         old.replaceCurrentItem(with: nil)
@@ -145,7 +154,9 @@ extension WatchViewController {
     ) {
         sponsorBlock.attach(to: playerView)
         playerView.onTimeUpdate = { [weak self] time in
-            if self?.pendingRecoverySeek == false {
+            // Not while a background switch keeps the previous video's
+            // player running: its time is not the new video's.
+            if self?.pendingRecoverySeek == false, self?.savedPlayerForBackground == nil {
                 self?.lastPlaybackPosition = time
             }
             self?.sponsorBlock.checkTime(time)

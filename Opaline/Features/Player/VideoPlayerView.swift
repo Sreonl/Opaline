@@ -48,7 +48,7 @@ final class VideoPlayerView: UIView {
     /// needs no such flag — there is always a suggestion to play.
     var hasPreviousVideo = false
 
-    var player: AVPlayer?
+    var player: AVPlayer? { didSet { ScreenLockPause.shared.track(oldValue, player) } }
 
     // MARK: - Layers
 
@@ -100,6 +100,9 @@ final class VideoPlayerView: UIView {
     }
 
     var pipController: AVPictureInPictureController?
+    var pipSuspendedObservation: NSKeyValueObservation?
+    /// PiP was suspended or resumed; see `observePiPSuspension`.
+    var onPiPSuspendedChange: ((Bool) -> Void)?
     let rewindButton = UIButton(type: .system)
     let playPauseButton = UIButton(type: .system)
     let forwardButton = UIButton(type: .system)
@@ -168,6 +171,8 @@ final class VideoPlayerView: UIView {
 
     var subtitleCues: [SubtitleCue] = []
     var onCCTapped: (() -> Void)?
+    var chapters: [VideoChapter] = [], onChaptersTapped: (() -> Void)?
+    let chapterButton = UIButton(type: .system)
 
     // MARK: - Playback Speed
 
@@ -245,7 +250,7 @@ final class VideoPlayerView: UIView {
     let seekBurst = SeekBurstState()
 
     /// Press-and-drag scrubbing started anywhere on the picture (#116).
-    let holdScrub = HoldScrubState()
+    let holdScrub = HoldScrubState(), speedBoost = SpeedBoostHold()
 
     // MARK: - State
 
@@ -255,7 +260,7 @@ final class VideoPlayerView: UIView {
     var wasPlayingOnResign = false, pipStartPending = false
     let multitaskPause = MultitaskPauseState()
     var pipIsStarting = false, playerNeedsRebuildForPiP = false, pipIsRestoring = false
-    var duration: Double = 0
+    var duration: Double = 0, isResumeSeeking = false, heldClock: Double?
     var rateObservation: NSKeyValueObservation?
     var statusObservation: NSKeyValueObservation?
     var timeControlObservation: NSKeyValueObservation?

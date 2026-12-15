@@ -54,14 +54,6 @@ extension VideoPlayerView {
             delegate?.videoPlayerViewDidTapFullscreen(self)
         }
     }
-
-    @objc
-    func handleSwipeDown() {
-        guard isFullscreen else {
-            return
-        }
-        delegate?.videoPlayerViewDidTapFullscreen(self)
-    }
 }
 
 extension CGFloat {
@@ -121,8 +113,11 @@ extension VideoPlayerView {
         )
     }
 
+    /// For flows that keep the controls up on purpose (speed overlay, scrub,
+    /// end screen): this also drops a pending hide-on-resume.
     func pauseAutoHide() {
         hideWorkItem?.cancel()
+        multitaskPause.autoHideOnResume = false
     }
 }
 

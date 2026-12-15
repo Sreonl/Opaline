@@ -25,7 +25,7 @@ jobs:
           fetch-depth: 0 # tags for version computation, full history for build number
 
 
-      - name: Select Xcode 27.3
+      - name: Select Xcode 27.2
         run: |
           XCODE=$(ls -d /Applications/Xcode_27.3*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$XCODE" ]; then

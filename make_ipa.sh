@@ -30,10 +30,12 @@ xcodebuild \
   ${XCODEBUILD_EXTRA_ARGS:-} \
   build \
   > "$BUILD_LOG" 2>&1 || true
-grep -E "error:|warning:" "$BUILD_LOG" | tail -5 || true
 if ! grep -q "BUILD SUCCEEDED" "$BUILD_LOG"; then
-  echo "❌ Build failed — full log: $BUILD_LOG"
-  tail -30 "$BUILD_LOG"
+  echo "❌ Build failed"
+  echo "---- errors ----"
+  grep -E "error:|Assertion|Stack dump|fatal error" "$BUILD_LOG" | sort -u | head -40 || true
+  echo "---- last 150 lines before failure ----"
+  tail -150 "$BUILD_LOG"
   exit 1
 fi
 rm -f "$BUILD_LOG"

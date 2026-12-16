@@ -90,8 +90,8 @@ final class WatchViewController: UIViewController {
     /// Source-reported: duration, and where the stream itself starts.
     var preparedDuration: Double?, itemStartsAt: Double?
     var captionTracks: [SubtitleTrack] = [], activeSubtitleLanguage: String?
-    var backgroundEnteredAt: Date?, savedPlayerForBackground: AVPlayer?, heldAutoplay: Video?
     var backgroundEnteredAt: Date?, savedPlayerForBackground: AVPlayer?, recovery = RecoveryState()
+    var heldAutoplay: Video?
     var isRecoveringPlayback = false, hasSeenPlaybackError = false
     /// Frozen during a recovery seek: a fresh item's zeroed clock must not
     /// overwrite where the user actually was.

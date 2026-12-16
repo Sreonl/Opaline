@@ -20,6 +20,7 @@ analyzer_rules:
 
 disabled_rules:
   - todo
+  - superfluous_disable_command
 
 opt_in_rules:
   - array_init

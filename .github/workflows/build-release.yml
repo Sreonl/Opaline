@@ -90,7 +90,7 @@ jobs:
       # Dav1d.xcconfig this writes.
       - name: Build dav1d
         env:
-          DEPLOYMENT_TARGET: "27.3"
+          DEPLOYMENT_TARGET: "27.2"
         run: |
           brew install meson ninja
           ./scripts/build_dav1d.sh
@@ -122,7 +122,7 @@ jobs:
           IPA_VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ steps.version.outputs.build }}
           UPDATE_SOURCE: "0"
-          XCODEBUILD_EXTRA_ARGS: CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=27.3
+          XCODEBUILD_EXTRA_ARGS: CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=27.2
         run: ./make_ipa.sh
 
       - name: Build Cydia/Sileo debs
